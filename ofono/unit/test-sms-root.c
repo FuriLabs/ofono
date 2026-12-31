@@ -33,6 +33,7 @@
 
 #include "util.h"
 #include "smsutil.h"
+#include "storage.h"
 
 static const char *assembly_pdu1 = "038121F340048155550119906041001222048C0500"
 					"031E0301041804420430043A002C002004100"
@@ -116,12 +117,53 @@ static void test_serialize_assembly(void)
 	sms_assembly_free(assembly);
 }
 
+static void test_expire_removes_backup(void)
+{
+	unsigned char pdu[176];
+	long pdu_len;
+	struct sms sms;
+	struct sms_assembly *assembly;
+	guint16 ref;
+	guint8 max;
+	guint8 seq;
+	char straddr[64];
+	char *path;
+	GSList *l;
+
+	assembly = sms_assembly_new("5678");
+
+	decode_hex_own_buf(assembly_pdu3, -1, &pdu_len, 0, pdu);
+	sms_decode(pdu, pdu_len, FALSE, assembly_pdu_len3, &sms);
+
+	g_assert(sms_extract_concatenation(&sms, &ref, &max, &seq));
+
+	/* One based, so this group holds the last fragment */
+	g_assert(seq == max);
+
+	l = sms_assembly_add_fragment(assembly, &sms, time(NULL),
+					&sms.deliver.oaddr, ref, max, seq);
+	g_assert(l == NULL);
+
+	g_assert(sms_address_to_hex_string(&sms.deliver.oaddr, straddr));
+	path = g_strdup_printf(STORAGEDIR "/5678/sms_assembly/%s-%i-%i",
+				straddr, ref, max);
+	g_assert(g_file_test(path, G_FILE_TEST_IS_DIR));
+
+	g_assert(sms_assembly_expire(assembly, time(NULL) + 40) == 1);
+	g_assert(g_file_test(path, G_FILE_TEST_IS_DIR) == FALSE);
+
+	g_free(path);
+	sms_assembly_free(assembly);
+}
+
 int main(int argc, char **argv)
 {
 	g_test_init(&argc, &argv, NULL);
 
 	g_test_add_func("/testsms/Test SMS Assembly Serialize",
 			test_serialize_assembly);
+	g_test_add_func("/testsms/Test SMS Assembly Expire Removes Backup",
+			test_expire_removes_backup);
 
 	return g_test_run();
 }

@@ -52,6 +52,7 @@
 #define NETWORK_TIMEOUT 332
 
 #define SR_ASSEMBLY_MAX_AGE (7 * 24 * 60 * 60)
+#define ASSEMBLY_MAX_AGE (7 * 24 * 60 * 60)
 
 static gboolean tx_next(gpointer user_data);
 
@@ -1621,12 +1622,22 @@ static void handle_deliver(struct ofono_sms *sms, const struct sms *incoming)
 
 	if (sms_extract_concatenation(incoming, &ref, &max, &seq)) {
 		GSList *sms_list;
+		unsigned int expired;
+		time_t now = time(NULL);
 
 		if (sms->assembly == NULL)
 			return;
 
+		/* A stale group only hurts when a fragment looks for it */
+		expired = sms_assembly_expire(sms->assembly,
+						now - ASSEMBLY_MAX_AGE);
+		if (expired > 0)
+			ofono_warn("Dropped %u incomplete incoming message(s)"
+					" older than %u days", expired,
+					ASSEMBLY_MAX_AGE / (24 * 60 * 60));
+
 		sms_list = sms_assembly_add_fragment(sms->assembly,
-						incoming, time(NULL),
+						incoming, now,
 						&incoming->deliver.oaddr,
 						ref, max, seq);
 
@@ -2196,6 +2207,7 @@ void ofono_sms_register(struct ofono_sms *sms)
 	struct ofono_modem *modem = __ofono_atom_get_modem(sms->atom);
 	const char *path = __ofono_atom_get_path(sms->atom);
 	struct ofono_sim *sim;
+	unsigned int expired;
 
 	if (!g_dbus_register_interface(conn, path,
 					OFONO_MESSAGE_MANAGER_INTERFACE,
@@ -2229,6 +2241,12 @@ void ofono_sms_register(struct ofono_sms *sms)
 
 		imsi = ofono_sim_get_imsi(sim);
 		sms->assembly = sms_assembly_new(imsi);
+		expired = sms_assembly_expire(sms->assembly,
+						time(NULL) - ASSEMBLY_MAX_AGE);
+		if (expired > 0)
+			ofono_warn("Dropped %u incomplete incoming message(s)"
+					" older than %u days", expired,
+					ASSEMBLY_MAX_AGE / (24 * 60 * 60));
 
 		sms->sr_assembly = status_report_assembly_new(imsi);
 		status_report_assembly_expire(sms->sr_assembly,

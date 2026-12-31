@@ -2540,7 +2540,7 @@ static void sms_assembly_backup_free(struct sms_assembly *assembly,
 	if (sms_address_to_hex_string(&node->addr, straddr) == FALSE)
 		return;
 
-	for (seq = 0; seq < node->max_fragments; seq++) {
+	for (seq = 1; seq <= node->max_fragments; seq++) {
 		int offset = seq / 32;
 		int bit = 1 << (seq % 32);
 
@@ -2726,11 +2726,12 @@ out:
  * to one given by before argument.  The fragment list is freed and the
  * SMSes are vaporized.
  */
-void sms_assembly_expire(struct sms_assembly *assembly, time_t before)
+unsigned int sms_assembly_expire(struct sms_assembly *assembly, time_t before)
 {
 	GSList *cur;
 	GSList *prev;
 	GSList *tmp;
+	unsigned int expired = 0;
 
 	prev = NULL;
 	cur = assembly->assembly_list;
@@ -2757,7 +2758,10 @@ void sms_assembly_expire(struct sms_assembly *assembly, time_t before)
 		tmp = cur;
 		cur = cur->next;
 		g_slist_free_1(tmp);
+		expired += 1;
 	}
+
+	return expired;
 }
 
 static gboolean sha1_equal(gconstpointer v1, gconstpointer v2)

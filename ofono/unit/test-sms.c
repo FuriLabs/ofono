@@ -1103,7 +1103,7 @@ static void test_assembly(void)
 	g_assert(g_slist_length(assembly->assembly_list) == 1);
 	g_assert(l == NULL);
 
-	sms_assembly_expire(assembly, time(NULL) + 40);
+	g_assert(sms_assembly_expire(assembly, time(NULL) + 40) == 1);
 
 	g_assert(g_slist_length(assembly->assembly_list) == 0);
 
